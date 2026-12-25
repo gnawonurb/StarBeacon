@@ -11,7 +11,7 @@ import { createShip, stepShip } from './ship.js';
 import { createInput, readInput } from './input.js';
 import { createAudio } from './audio.js';
 import { logForBeacon } from './log.js';
-import { drawGame, cameraFor, VIEW_WIDTH, VIEW_HEIGHT } from './render.js';
+import { drawGame, cameraFor } from './render.js';
 
 export const START_LIGHT = 100;
 export const LIGHT_BURN = 0.8; // dust per second, just for keeping the lamp lit

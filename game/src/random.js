@@ -2,8 +2,8 @@
 //
 // Every random choice in the game (star placement, planet colours, dust
 // fields, dark zones, beacon positions) flows from one seeded generator,
-// so the same seed always builds the same star map. That is what makes the
-// screenshots reproducible and the playtests repeatable.
+// so the same seed always builds the same star map and playtests
+// stay repeatable.
 
 /** Turn an arbitrary string into a 32-bit seed. */
 export function seedFromText(text) {

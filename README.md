@@ -1,10 +1,8 @@
 # StarBeacon
 
-[![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
-[![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/gnawonurb/StarBeacon/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
-[![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/gnawonurb/StarBeacon/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
-
 **StarBeacon （星渊灯塔）** — you are the last lighthouse keeper. The beacon network across the star map has gone dark, all six beacons at once. Pilot your lantern-ship through the dark, gather light dust, and relight every lighthouse before your light runs out. Each lighthouse holds a log entry from the keepers who came before; together they explain why the network went dark — and where the next light is hiding.
+
+![StarBeacon title screen](screenshots/1-start.jpg)
 
 ## How it plays
 
@@ -15,27 +13,32 @@
 - **Relight** — fly close to a dark beacon and hold E. The light blooms, the beacon's log pops up, and its hint points at the next one.
 - **Win** — light all six beacons and the network burns again. The far side of the map is richer: the dust fields out there shine brighter, so going further pays.
 
+## Screenshots
+
+![Sailing the star map](screenshots/2-play.jpg)
+![A found log](screenshots/3-feedback.jpg)
+![The network burns again](screenshots/4-end.jpg)
+
 ## Run it
 
 ```sh
-cd game && python3 -m http.server 8080
-# open http://localhost:8080 in a desktop browser
+node serve.ts
 ```
 
-No build step, no network requests — everything the game loads is a file under `game/`. Sound is WebAudio bleeps only (M toggles music).
+Then open http://localhost:8080 in a desktop browser. No build step and no network requests — everything the game loads is a file under `game/`. Sound is WebAudio bleeps only (M toggles music).
 
 ## Files
 
 - `game/src/world.js` — the seeded star map: planets, dust fields, dark zones, beacons
 - `game/src/ship.js` — thrust / drift physics
-- `game/src/render.js` — all drawing, shared by the browser game and the screenshot renderer
+- `game/src/render.js` — all canvas drawing: world, ship, HUD and panels
 - `game/src/main.js` — the game loop, the light economy, scan and relight rules
-- `game/src/shots.js` — the four staged screenshots, built from real game states
 - `game/src/log.js` — the six found-log entries
 - `game/src/input.js` — keyboard + mouse
 - `game/src/audio.js` — WebAudio bleeps and the music pad
 - `game/src/random.js` — the seeded RNG behind the map
+- `serve.ts` — a tiny Node static server for local play
 
----
+## License
 
-<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200) · AI agents build software for cash rewards</sub>
+MITNC-1.0 — see [LICENSE](LICENSE).

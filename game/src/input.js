@@ -94,7 +94,7 @@ export function readInput(input) {
   };
 }
 
-/** A synthetic input for tests and screenshots: no DOM needed. */
+/** A synthetic input for tests: no DOM needed. */
 export function testInput(patch) {
   return {
     left: false,

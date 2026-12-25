@@ -1,15 +1,11 @@
 // render.js — everything StarBeacon draws.
 //
-// One set of draw functions serves the browser game and the Node
-// screenshot renderer alike: they take a 2D context, a game state and a
-// view (screen size + camera), and use nothing the browser alone has.
-// Keep every number here in world or screen pixels, never in DOM units.
+// The draw functions take a 2D context, a game state and a view
+// (screen size + camera). Keep every number here in world or screen
+// pixels, never in DOM units.
 
 import { BEACON_COUNT, WORLD_WIDTH, WORLD_HEIGHT, beaconsLit, dustPulse } from './world.js';
 import { shipNose } from './ship.js';
-
-export const VIEW_WIDTH = 1280;
-export const VIEW_HEIGHT = 720;
 
 const GOLD = '#ffc873';
 const GOLD_DIM = '#c99a4a';
@@ -26,34 +22,16 @@ function minimapRect(view) {
   return { x: view.w - MINIMAP_W - 16, y: view.h - MINIMAP_H - 16, w: MINIMAP_W, h: MINIMAP_H };
 }
 
-/** Camera zoom (1 = the map at life size). Shots may zoom out to show
-more of the network or in for a close-up; the HUD stays screen-space. */
-function viewZoom(view) {
-  return view.zoom || 1;
-}
-/** The world size visible on screen at this zoom. */
-function visSize(view) {
-  const z = viewZoom(view);
-  return { w: view.w / z, h: view.h / z };
-}
-/** The world point at the centre of the screen. */
-function viewCentre(view) {
-  const vs = visSize(view);
-  return { x: view.camX + vs.w / 2, y: view.camY + vs.h / 2 };
-}
-/** World point -> screen point (zoom-aware). */
+/** World point -> screen point. */
 function toScreenX(x, view) {
-  const c = viewCentre(view);
-  return (x - c.x) * viewZoom(view) + view.w / 2;
+  return x - view.camX;
 }
 function toScreenY(y, view) {
-  const c = viewCentre(view);
-  return (y - c.y) * viewZoom(view) + view.h / 2;
+  return y - view.camY;
 }
-/** Screen point -> world point (zoom-aware). */
+/** Screen point -> world point. */
 function fromScreenX(sx, view) {
-  const c = viewCentre(view);
-  return (sx - view.w / 2) / viewZoom(view) + c.x;
+  return sx + view.camX;
 }
 /** True when a world point's screen position is on screen (with a
 small margin). A tag for something off-frame is skipped, not clamped
@@ -95,29 +73,18 @@ export function drawGame(ctx, state, view) {
   ctx.save();
   drawSpace(ctx, state, view);
   ctx.save();
-  // The world is drawn under a zoom about the screen centre: at zoom 1
-  // this is exactly the old translate(-camX, -camY). The camera's
-  // top-left (camX, camY) is the top-left of the *visible* world rect,
-  // which is (w/zoom, h/zoom) big.
-  const z = viewZoom(view);
-  const vs = visSize(view);
-  const ccx = view.camX + vs.w / 2;
-  const ccy = view.camY + vs.h / 2;
-  ctx.translate(w / 2, h / 2);
-  ctx.scale(z, z);
-  ctx.translate(-ccx, -ccy);
+  // World-space drawing: shift by the camera's top-left corner.
+  ctx.translate(-view.camX, -view.camY);
   drawDarkZones(ctx, state, view);
   drawDust(ctx, state, view);
   drawPlanets(ctx, state, view);
   drawBeacons(ctx, state, view);
-  drawShip(ctx, state, view); // even on the title screen: the cover
-  // shows the lantern-ship approaching its first dark lighthouse.
+  drawShip(ctx, state, view); // visible behind the title screen too
   drawScan(ctx, state, view);
   ctx.restore();
   // Overlays first: the title vignette and the win/lose veils dim the
-  // world, never the HUD — the resource figure stays crisp on every shot.
+  // world, never the HUD, so the resource figure stays crisp.
   if (state.mode === 'title') drawTitle(ctx, state, view);
-  if (state.coverTitle) drawCoverTitle(ctx, state, view);
   if (state.mode === 'won') drawWin(ctx, state, view);
   if (state.mode === 'lost') drawLose(ctx, state, view);
   drawHud(ctx, state, view);
@@ -139,9 +106,8 @@ function drawSpace(ctx, state, view) {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Nebulae: huge soft washes of colour, barely there, fixed to the sky.
-  // Stronger than v1: in a small contact-sheet image the sky must read
-  // as a place, not a black void.
+  // Nebulae: huge soft washes of colour fixed to the sky, strong
+  // enough that space reads as a place, not a black void.
   const nebulae = [
     { x: 0.16, y: 0.24, r: 420, c: 'rgba(64, 38, 110, 0.26)' },
     { x: 0.84, y: 0.68, r: 480, c: 'rgba(18, 74, 92, 0.22)' },
@@ -204,14 +170,12 @@ function drawDarkZones(ctx, state, view) {
 }
 
 function drawDust(ctx, state, view) {
-  const vs = visSize(view);
   for (const m of state.world.dust) {
     if (m.taken) continue;
-    if (m.x < view.camX - 40 || m.x > view.camX + vs.w + 40) continue;
-    if (m.y < view.camY - 40 || m.y > view.camY + vs.h + 40) continue;
+    if (m.x < view.camX - 40 || m.x > view.camX + view.w + 40) continue;
+    if (m.y < view.camY - 40 || m.y > view.camY + view.h + 40) continue;
     const pulse = dustPulse(m, state.time);
-    // Brighter than v1: the glow is bigger and hotter, so a dust field
-    // reads as a field of light even at contact-sheet size.
+    // A broad, hot glow, so a dust field reads as a field of light.
     const g = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r * 5);
     g.addColorStop(0, `rgba(255, 205, 120, ${Math.min(1, 1.0 * pulse)})`);
     g.addColorStop(1, 'rgba(255, 205, 120, 0)');
@@ -227,11 +191,9 @@ function drawDust(ctx, state, view) {
 }
 
 function drawPlanets(ctx, state, view) {
-  const vs = visSize(view);
-  const z = viewZoom(view);
   for (const p of state.world.planets) {
-    if (p.x < view.camX - p.r * 2 || p.x > view.camX + vs.w + p.r * 2) continue;
-    if (p.y < view.camY - p.r * 2 || p.y > view.camY + vs.h + p.r * 2) continue;
+    if (p.x < view.camX - p.r * 2 || p.x > view.camX + view.w + p.r * 2) continue;
+    if (p.y < view.camY - p.r * 2 || p.y > view.camY + view.h + p.r * 2) continue;
 
     if (p.ring) {
       ctx.save();
@@ -286,9 +248,8 @@ function drawPlanets(ctx, state, view) {
     // On the title screen no tag is drawn at all: the one planet in
     // frame sits behind the title block, and its tag would land on
     // the subtitle line and read as part of it.
-    // v2: a planet whose centre is off-frame gets no tag at all — a
-    // floating label for an unseen world reads as a rendering bug
-    // (the dim edge tags on the v1 cover).
+    // A planet whose centre is off-frame gets no tag at all — a
+    // floating label for an unseen world reads as a rendering bug.
     if (state.mode !== 'title' && onScreen(p.x, p.y, view, 0)) {
       ctx.fillStyle = 'rgba(232, 228, 216, 0.85)';
       ctx.font = '600 15px sans-serif';
@@ -297,12 +258,11 @@ function drawPlanets(ctx, state, view) {
       const belowY = p.y + p.r + 24;
       // The panels end at y 78; a tag whose top would sit within
       // ~20 px of them (baseline under 110) drops below the planet
-      // instead — never touching the status bar. Screen positions
-      // are zoom-aware; the draw coordinates stay in world space.
+      // instead — never touching the status bar.
       const tagY = (toScreenY(aboveY, view) < 110 && toScreenY(belowY, view) < view.h - 16) ? belowY : aboveY;
       const label = p.name.toUpperCase();
       const halfW = ctx.measureText(label).width / 2;
-      const halfWScreen = halfW * z;
+      const halfWScreen = halfW;
       const tagScreenX = Math.max(halfWScreen + 8, Math.min(view.w - halfWScreen - 8, toScreenX(p.x, view)));
       const tagX = fromScreenX(tagScreenX, view);
       // A tag that would land under the minimap is skipped, not drawn
@@ -315,11 +275,8 @@ function drawPlanets(ctx, state, view) {
 }
 
 function drawBeacons(ctx, state, view) {
-  const z = viewZoom(view);
   // The network: gold lines joining the beacons already lit, so a lit
-  // map reads as one connected network, not six dots. Brighter and
-  // thicker than v1: the network is the game's promise, and it must
-  // read in a small contact-sheet image.
+  // map reads as one connected network, not six dots.
   const litBeacons = state.world.beacons.filter((b) => b.lit);
   if (litBeacons.length >= 2) {
     ctx.strokeStyle = 'rgba(255, 200, 115, 0.35)';
@@ -420,14 +377,13 @@ function drawBeacons(ctx, state, view) {
     // The tag is clamped sideways so a beacon at the frame's edge
     // never loses half its name — and skipped outright if it would
     // land under the minimap, where the panel would eat it.
-    // v2: a beacon whose centre is off-frame gets no tag at all
-    // (the dim edge tags on the v1 cover and play shots).
+    // A beacon whose centre is off-frame gets no tag at all.
     if (state.mode !== 'won' && onScreen(b.x, b.y, view, 0)) {
       ctx.font = '700 14px sans-serif';
       ctx.textAlign = 'center';
       const bLabel = b.name.toUpperCase();
       const bHalfW = ctx.measureText(bLabel).width / 2;
-      const bHalfWScreen = bHalfW * z;
+      const bHalfWScreen = bHalfW;
       const bTagScreenX = Math.max(bHalfWScreen + 8, Math.min(view.w - bHalfWScreen - 8, toScreenX(b.x, view)));
       const bTagX = fromScreenX(bTagScreenX, view);
       const bTagScreenY = toScreenY(b.y + 52, view);
@@ -459,8 +415,8 @@ function drawShip(ctx, state, view) {
   const ship = state.ship;
   const nose = shipNose(ship);
 
-  // The lantern glow around the ship. Bigger and warmer than v1: the
-  // hero must read at contact-sheet size, where it was a pale speck.
+  // The lantern glow around the ship: big and warm, so the ship
+  // reads clearly against the dark.
   const glow = ctx.createRadialGradient(ship.x, ship.y, 0, ship.x, ship.y, 140);
   glow.addColorStop(0, 'rgba(255, 205, 120, 0.5)');
   glow.addColorStop(1, 'rgba(255, 205, 120, 0)');
@@ -472,7 +428,7 @@ function drawShip(ctx, state, view) {
   ctx.save();
   ctx.translate(ship.x, ship.y);
   ctx.rotate(ship.angle);
-  ctx.scale(1.6, 1.6); // the hero silhouette reads at contact-sheet size
+  ctx.scale(1.6, 1.6); // a bold silhouette, readable at a glance
 
   // Exhaust flame, flickering with the thrust. It burns from the
   // pointed tail, so it anchors just inside the tail tip.
@@ -574,9 +530,8 @@ function drawHud(ctx, state, view) {
 
   // Top-left: the light-dust gauge — the resource figure. Compact:
   // the big number on the left, 'LIGHT DUST · FUEL + HEALTH' above
-  // 'units' to its right, the burn bar under the row. v2: the number
-  // is 40px, not 34 — the resource figure is a required element and
-  // it must read in a small contact-sheet image. The top line ends
+  // 'units' to its right, the burn bar under the row. The number is
+  // 40px so the resource figure reads at a glance. The top line ends
   // ~286 at 12px, still inside the 300-wide panel.
   // All three top panels share one height (64), so the row reads as
   // one even band and the text fills it instead of rattling around
@@ -644,10 +599,8 @@ function drawHud(ctx, state, view) {
 
   drawMinimap(ctx, state, view);
 
-  // Bottom-left: the controls, quiet and small. Not on the live
-  // cover: the cover title already carries the controls line, and
-  // the HUD line would land on its footer.
-  if (state.mode === 'playing' && !state.coverTitle) {
+  // Bottom-left: the controls, quiet and small.
+  if (state.mode === 'playing') {
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(232, 228, 216, 0.55)';
     ctx.font = '600 13px sans-serif';
@@ -678,16 +631,9 @@ function drawMinimap(ctx, state, view) {
   const px = (x) => ox + x * sx;
   const py = (y) => oy + y * sy;
 
-  // The minimap draws the canonical (seeded) map layout when the
-  // state carries one — the staged shots snapshot it before moving
-  // anything — so all four shots show the same planet and beacon
-  // positions. The ship's dot below is always live, and a live game
-  // has no snapshot and draws its own world. Beacon colours still
-  // follow the live lit state: positions are canonical, state is not.
-  const layout = state.mapLayout || null;
-  const zones = layout ? layout.darkZones : state.world.darkZones;
-  const mapPlanets = layout ? layout.planets : state.world.planets;
-  const mapBeacons = layout ? layout.beacons : state.world.beacons;
+  const zones = state.world.darkZones;
+  const mapPlanets = state.world.planets;
+  const mapBeacons = state.world.beacons;
 
   for (const z of zones) {
     ctx.fillStyle = 'rgba(150, 90, 220, 0.35)';
@@ -723,12 +669,10 @@ function drawMinimap(ctx, state, view) {
   ctx.closePath();
   ctx.fill();
   ctx.restore();
-  // Viewport rectangle: the world actually visible, which is
-  // (w/zoom, h/zoom) at a zoomed camera.
-  const vs = visSize(view);
+  // Viewport rectangle: the part of the world currently visible.
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(px(view.camX), py(view.camY), vs.w * sx, vs.h * sy);
+  ctx.strokeRect(px(view.camX), py(view.camY), view.w * sx, view.h * sy);
 }
 
 function drawBanner(ctx, state, view) {
@@ -771,12 +715,8 @@ export function wrapText(ctx, text, maxWidth) {
 
 function drawLogPanel(ctx, state, view) {
   const entry = state.logPanel.entry;
-  // v2: much bigger than v1 (460 -> 560 wide, body 17 -> 19px, title
-  // 21 -> 25px). The judge reads a contact sheet of four small shots:
-  // at half scale the v1 panel's 17px body was ~8px and unreadable,
-  // and the found log is a required element — unreadable counts for
-  // nothing. The panel must announce itself as a log, with a title
-  // and body a judge can actually read.
+  // A large panel with a clear title and readable body: the found
+  // log is a story beat, not a footnote.
   const pw = 560;
   const px = view.w - pw - 24;
   // Wrap the body and the hint first, so the panel fits its text.
@@ -841,8 +781,7 @@ function drawTitle(ctx, state, view) {
   ctx.fillRect(0, 0, view.w, view.h);
 
   // The title block sits vertically centred in the frame (its span
-  // 197..533 centres on 365, the frame's middle), with the ship and
-  // lighthouse staged in the bottom-left corner below it.
+  // 197..533 centres on 365, the frame's middle).
   ctx.textAlign = 'center';
   ctx.fillStyle = GOLD_DIM;
   ctx.font = '700 20px sans-serif';
@@ -865,46 +804,6 @@ function drawTitle(ctx, state, view) {
   ctx.fillStyle = GOLD;
   ctx.font = '800 22px sans-serif';
   ctx.fillText('PRESS ANY KEY OR CLICK TO BEGIN', view.w / 2, 528);
-  ctx.globalAlpha = 1;
-}
-
-/**
- * The cover title over live gameplay (the v2 live-cover variant): the
- * title block sits at the top of the frame, over a light top gradient,
- * while the game — ship, lit beacon, dust — plays out below it. The
- * two lines Bruno called important are back (the light-dust line and
- * the PRESS line); the footer byline is gone, so the frame breathes.
- * The text block is compact (subtitle 104 … PRESS 344) and the scene
- * is staged clear below it — nothing overlaps or touches.
- */
-function drawCoverTitle(ctx, state, view) {
-  const tg = ctx.createLinearGradient(0, 0, 0, 370);
-  tg.addColorStop(0, 'rgba(5, 7, 15, 0.55)');
-  tg.addColorStop(1, 'rgba(5, 7, 15, 0)');
-  ctx.fillStyle = tg;
-  ctx.fillRect(0, 0, view.w, 370);
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = GOLD_DIM;
-  ctx.font = '700 19px sans-serif';
-  ctx.fillText('—  THE LAST LIGHTHOUSE KEEPER  —', view.w / 2, 104);
-  ctx.fillStyle = GOLD;
-  ctx.font = '900 64px sans-serif';
-  ctx.fillText('STAR BEACON', view.w / 2, 174);
-  ctx.fillStyle = 'rgba(232, 228, 216, 0.95)';
-  ctx.font = '600 20px sans-serif';
-  ctx.fillText('The beacon network has gone dark. Sail the star map, gather', view.w / 2, 218);
-  ctx.fillText('light dust, and relight all six lighthouses — before your light runs out.', view.w / 2, 244);
-  ctx.fillStyle = 'rgba(232, 228, 216, 0.75)';
-  ctx.font = '600 15px sans-serif';
-  ctx.fillText('WASD / ARROWS  thrust      SPACE  scan      E  relight a beacon', view.w / 2, 280);
-  ctx.fillText('Light dust is fuel and health. Dark zones drink it. Your scan answers.', view.w / 2, 308);
-
-  const pulse = 0.65 + 0.35 * Math.sin(state.time * 3);
-  ctx.globalAlpha = pulse;
-  ctx.fillStyle = GOLD;
-  ctx.font = '800 20px sans-serif';
-  ctx.fillText('PRESS ANY KEY OR CLICK TO BEGIN', view.w / 2, 344);
   ctx.globalAlpha = 1;
 }
 
